@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL") // Supabase DB connection string
+}
+
+model Outlet {
+  id              String            @id @default(cuid())
+  name            String
+  location        String?
+  createdAt       DateTime          @default(now())
+
+  employees       Employee[]
+  attendanceLogs  AttendanceLog[]
+  attendanceSummaries AttendanceSummary[]
+  payrolls        Payroll[]
+}
+
+model Employee {
+  id                String             @id @default(cuid())
+  employeeCode      String             @unique // Business Employee ID
+  name              String
+  department        String?
+  designation       String?
+  monthlySalary     Decimal            @db.Numeric(10, 2)
+  salaryPerDay      Decimal            @db.Numeric(10, 2)
+  shift1Start       String?            // "09:00"
+  shift1End         String?
+  shift2Start       String?
+  shift2End         String?
+  outletId          String
+  outlet            Outlet             @relation(fields: [outletId], references: [id])
+  isActive          Boolean            @default(true)
+  createdAt         DateTime           @default(now())
+
+  attendanceLogs     AttendanceLog[]
+  attendanceSummaries AttendanceSummary[]
+  payrolls           Payroll[]
+
+  @@index([outletId])
+  @@index([employeeCode])
+}
+
+model AttendanceLog {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  outletId   String
+  outlet     Outlet   @relation(fields: [outletId], references: [id])
+  timestamp  DateTime
+  deviceId   String
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId, timestamp])
+  @@index([outletId, timestamp])
+}
+
+model AttendanceSummary {
+  id            String    @id @default(cuid())
+  employeeId    String
+  employee      Employee  @relation(fields: [employeeId], references: [id])
+  outletId      String
+  outlet        Outlet    @relation(fields: [outletId], references: [id])
+  date          DateTime  // normalized to start-of-day in outlet timezone
+  checkIn       DateTime?
+  checkOut      DateTime?
+  isPresent     Boolean   @default(false)
+  isOvertime    Boolean   @default(false)
+  overtimeDays  Int       @default(0) // normally 0 or 1
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([outletId, date])
+}
+
+model Payroll {
+  id                String    @id @default(cuid())
+  employeeId        String
+  employee          Employee  @relation(fields: [employeeId], references: [id])
+  outletId          String
+  outlet            Outlet    @relation(fields: [outletId], references: [id])
+  month             Int       // 1–12
+  year              Int
+  presentDays       Int
+  extraDays         Int
+  overtimeDays      Int
+  totalPayableDays  Int
+  finalSalary       Decimal   @db.Numeric(10, 2)
+  generatedAt       DateTime  @default(now())
+
+  @@unique([employeeId, month, year])
+  @@index([outletId, year, month])
+}
+
+// Supabase auth user profile with roles
+model Profile {
+  id         String   @id // equals auth.users.id
+  email      String   @unique
+  role       String   // 'admin' | 'manager'
+  outletId   String?  // required for manager, null for admin
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  outlet     Outlet?  @relation(fields: [outletId], references: [id])
+}
